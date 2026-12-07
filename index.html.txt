@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ko"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>스터디온 로그인 테스트</title>
+<style>
+body{margin:0;font-family:-apple-system,'Malgun Gothic',sans-serif;background:#F4F3FA;color:#1B1A2B}
+main{max-width:420px;margin:0 auto;padding:28px 18px}
+h1{font-size:20px;margin:0 0 4px}.sub{font-size:12px;color:#5E5C78;margin:0 0 18px}
+.card{background:#fff;border:1px solid rgba(0,0,0,.08);border-radius:14px;padding:14px;margin-bottom:12px}
+.row{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid rgba(0,0,0,.06);font-size:13px}
+.row:last-child{border:0}.row b{word-break:break-all;text-align:right}
+button{width:100%;padding:14px;border:0;border-radius:10px;font-size:15px;font-weight:700;cursor:pointer;margin-top:8px}
+.kakao{background:#FEE500;color:#3A1D1D}.plain{background:#ECEBF5;color:#1B1A2B}
+#msg{font-size:13px;line-height:1.6;margin:0 0 12px;white-space:pre-wrap}.err{color:#DC2626}.ok{color:#16A34A}
+</style></head><body>
+<main>
+<h1>스터디온 로그인 테스트</h1>
+<p class="sub">카카오 로그인 → Supabase 계정 생성 → 내 프로필 조회까지 확인하는 점검용 페이지예요.</p>
+<p id="msg"></p>
+<div id="info"></div>
+<button id="login" class="kakao" hidden>카카오로 로그인</button>
+<button id="logout" class="plain" hidden>로그아웃</button>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.1"></script>
+<script>
+/* ▼▼ 여기 두 줄만 본인 값으로 바꾸세요 (Supabase 대시보드 > Project Settings > API Keys / 또는 상단 Connect 버튼)
+   URL: https://프로젝트ID.supabase.co  /  KEY: publishable key(또는 anon key). service_role 키는 절대 넣지 마세요. ▼▼ */
+const SUPABASE_URL = 'https://jcmociwjtwcdlxmwbhbk.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_qiZkTKu7T-DZ3QRYvefXvQ_bLr56KwI';
+/* ▲▲ */
+
+const $ = id => document.getElementById(id);
+const say = (t, cls) => { const m = $('msg'); m.textContent = t; m.className = cls || ''; };
+const ready = /^https:\/\/[a-z0-9]+\.supabase\.co$/.test(SUPABASE_URL) && SUPABASE_KEY.length > 20 && !SUPABASE_KEY.includes('여기에');
+
+function row(label, value) {
+  const r = document.createElement('div'); r.className = 'row';
+  const a = document.createElement('span'); a.textContent = label;
+  const b = document.createElement('b'); b.textContent = value;
+  r.append(a, b); return r;
+}
+
+if (!ready) {
+  say('설정이 필요해요: 파일 위쪽의 SUPABASE_URL과 SUPABASE_KEY를 본인 값으로 바꿔주세요.', 'err');
+} else {
+  const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  const q = new URLSearchParams(location.search + '&' + location.hash.slice(1));
+  if (q.get('error_description')) say('로그인 오류: ' + q.get('error_description'), 'err');
+
+  $('login').onclick = () => sb.auth.signInWithOAuth({
+    provider: 'kakao',
+    options: { redirectTo: location.origin + location.pathname, scopes: 'profile_nickname profile_image' }
+  });
+  $('logout').onclick = async () => { await sb.auth.signOut(); render(null); };
+
+  async function render(session) {
+    const info = $('info'); info.replaceChildren();
+    $('login').hidden = !!session; $('logout').hidden = !session;
+    if (!session) { if (!$('msg').textContent) say('로그인되지 않았어요.'); return; }
+    const u = session.user, md = u.user_metadata || {};
+    const card = document.createElement('div'); card.className = 'card';
+    card.append(row('로그인 방식', (u.app_metadata && u.app_metadata.provider) || '-'));
+    card.append(row('카카오 닉네임', md.name || md.nickname || md.full_name || '(없음)'));
+    card.append(row('내 user id', u.id));
+    const { data, error } = await sb.from('profiles').select('nickname,status').single();
+    if (error) { card.append(row('profiles 조회', '실패: ' + error.message)); say('로그인은 됐지만 프로필 조회에 실패했어요.', 'err'); }
+    else { card.append(row('프로필 닉네임', data.nickname), row('계정 상태', data.status)); say('로그인 성공: 계정과 프로필이 정상적으로 만들어졌어요.', 'ok'); }
+    info.append(card);
+    const copy = document.createElement('button'); copy.className = 'plain'; copy.textContent = '내 user id 복사';
+    copy.onclick = () => navigator.clipboard.writeText(u.id).then(() => { copy.textContent = '복사됨'; });
+    info.append(copy);
+  }
+  sb.auth.onAuthStateChange((_e, s) => setTimeout(() => render(s), 0));
+  sb.auth.getSession().then(({ data }) => render(data.session));
+}
+</script>
+</body></html>
